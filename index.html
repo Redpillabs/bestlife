@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>THE MATRIX: FOCUS ESCAPE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --matrix-green: #00FF41;
+            --matrix-dark: #003B00;
+            --bg: #000000;
+            --text: #00FF41;
+            --alert: #FF0000;
+            --terminal-bg: rgba(0, 20, 0, 0.95);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Share Tech Mono', monospace;
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding-bottom: 20px; /* Space for scroll on mobile */
+        }
+
+        /* Matrix Rain Canvas */
+        #matrix-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            opacity: 0.6; /* Lower opacity for better mobile readability */
+            pointer-events: none;
+        }
+
+        h1, h2, h3 {
+            text-transform: uppercase;
+            text-align: center;
+            text-shadow: 0 0 10px var(--matrix-green);
+            letter-spacing: 2px;
+            margin: 10px 0;
+        }
+        
+        h1 { font-size: 2rem; }
+        h2 { font-size: 1.5rem; }
+
+        .container {
+            width: 95%;
+            max-width: 1200px;
+            z-index: 10;
+            position: relative;
+            background: var(--terminal-bg);
+            border: 1px solid var(--matrix-green);
+            padding: 15px;
+            box-shadow: 0 0 20px var(--matrix-dark);
+            border-radius: 5px;
+            margin-top: 20px;
+            margin-bottom: 20px;
+        }
+
+        /* CRT Screen Effect */
+        .container::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        /* Screens Management */
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+
+        .screen.active {
+            display: flex;
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* UI Components */
+        .btn {
+            background: #000;
+            border: 1px solid var(--matrix-green);
+            color: var(--matrix-green);
+            padding: 15px 20px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 16px; /* Prevents zoom on mobile */
+            cursor: pointer;
+            margin: 8px;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            position: relative;
+            overflow: hidden;
+            width: 100%; /* Mobile default */
+            max-width: 400px;
+            display: block;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+            background: var(--matrix-green);
+            color: #000;
+        }
+
+        .btn:hover {
+            box-shadow: 0 0 15px var(--matrix-green);
+        }
+
+        .btn-danger {
+            border-color: var(--alert);
+            color: var(--alert);
+        }
+        .btn-danger:active, .btn-danger:hover {
+            background: var(--alert);
+            color: #000;
+            box-shadow: 0 0 15px var(--alert);
+        }
+
+        /* Boss Bar */
+        .boss-container {
+            width: 100%;
+            margin-bottom: 15px;
+            border: 2px solid var(--alert);
+            padding: 8px;
+            position: relative;
+        }
+        
+        .boss-title {
+            color: var(--alert);
+            font-size: 16px;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+        }
+
+        .boss-bar {
+            width: 100%;
+            height: 25px;
+            background: #300;
+            position: relative;
+        }
+
+        .boss-fill {
+            height: 100%;
+            background: var(--alert);
+            width: 100%;
+            transition: width 1s ease;
+            box-shadow: 0 0 10px var(--alert);
+        }
+
+        /* Game HUD */
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            border-bottom: 1px solid var(--matrix-green);
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            font-size: 16px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .hud > div {
+            text-align: center;
+            flex: 1;
+            min-width: 80px;
+        }
+
+        /* Players Grid */
+        .players-grid {
+            display: grid;
+            grid-template-columns: 1fr; /* Mobile first: 1 col */
+            gap: 20px;
+            width: 100%;
+            margin-bottom: 30px;
+        }
+
+        @media (min-width: 768px) {
+            .players-grid {
+                grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            }
+            .hud {
+                flex-wrap: nowrap;
+                font-size: 20px;
+            }
+            h1 { font-size: 3rem; }
+        }
+
+        .player-card {
+            background: rgba(0, 20, 0, 0.6);
+            border: 1px solid var(--matrix-dark);
+            padding: 15px;
+            text-align: left;
+        }
+
+        .player-card h3 {
+            margin: 0;
+            text-align: left;
+            font-size: 18px;
+            border-bottom: 1px dashed var(--matrix-dark);
+            padding-bottom: 5px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: #001100;
+            margin-top: 10px;
+            border: 1px solid var(--matrix-dark);
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--matrix-green);
+            width: 0%;
+            box-shadow: 0 0 5px var(--matrix-green);
+            transition: width 0.5s ease;
+        }
+
+        /* Skills Section */
+        .skills-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 20px;
+            border-top: 1px dashed var(--matrix-dark);
+            padding-top: 15px;
+        }
+
+        .skill-item {
+            font-size: 12px;
+            border: 1px solid #004400;
+            padding: 12px 8px; /* Bigger touch area */
+            opacity: 0.9;
+            transition: all 0.1s;
+            cursor: pointer;
+            position: relative;
+            background: rgba(0, 20, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 80px;
+        }
+
+        .skill-item:active {
+            transform: scale(0.96);
+            background: #00FF41;
+            color: black;
+            border-color: #fff;
+        }
+
+        .skill-count {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            color: var(--matrix-green);
+        }
+
+        .skill-item:active .skill-count { color: black; }
+        .skill-item:active .skill-title { color: black; }
+        .skill-item:active .skill-desc { color: #000; }
+
+        .skill-title {
+            color: var(--matrix-green);
+            font-weight: bold;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        .skill-desc {
+            color: #ccc;
+            font-size: 10px;
+            line-height: 1.2;
+        }
+
+        /* Leaderboard */
+        .leaderboard-list {
+            list-style: none;
+            padding: 0;
+            width: 100%;
+            text-align: left;
+        }
+
+        .leaderboard-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--matrix-dark);
+            padding: 15px 0;
+            font-size: 14px;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 100;
+            display: none;
+            justify-content: center;
+            align-items: flex-start; /* Better for scrolling on mobile */
+            overflow-y: auto;
+            padding: 20px 0;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal-box {
+            border: 2px solid var(--matrix-green);
+            padding: 20px;
+            background: #000;
+            width: 90%;
+            max-width: 600px;
+            box-shadow: 0 0 30px var(--matrix-green);
+            margin: auto; /* Center vertically if space allows */
+        }
+
+        /* Inputs */
+        input[type="text"], input[type="number"] {
+            background: #001100;
+            border: 1px solid var(--matrix-green);
+            color: var(--matrix-green);
+            padding: 12px;
+            font-family: 'Share Tech Mono';
+            margin: 5px 0;
+            width: 100%;
+            font-size: 16px; /* Crucial for iOS no-zoom */
+            border-radius: 0;
+        }
+        
+        input:focus {
+            outline: none;
+            box-shadow: 0 0 10px var(--matrix-dark);
+        }
+
+        /* Skill Buttons in Modal */
+        .skill-btn-modal {
+            background: #002200;
+            border: 1px solid var(--matrix-green);
+            color: var(--matrix-green);
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            margin-bottom: 8px;
+            font-size: 14px;
+            user-select: none;
+        }
+        .skill-btn-modal:active {
+            background: var(--matrix-green);
+            color: black;
+        }
+
+        /* Helper for time controls */
+        .time-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .time-controls .btn {
+            margin: 0;
+            padding: 5px 0;
+            font-size: 20px;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="matrix-canvas"></canvas>
+
+    <div class="container">
+        
+        <div id="screen-menu" class="screen active">
+            <h1>WAKE UP, NEO...</h1>
+            <p style="opacity: 0.7; font-size: 14px; margin-bottom: 30px; text-align: center;">THE MATRIX HAS YOU.<br>CHOOSE YOUR PATH.</p>
+            
+            <div style="display: flex; flex-direction: column; gap: 10px; width: 100%; align-items: center;">
+                <button class="btn" onclick="game.goToSetup('solitario')">SOLO (16H)</button>
+                <button class="btn" onclick="game.goToSetup('duos')">DUOS (32H)</button>
+                <button class="btn" onclick="game.goToSetup('squads')">SQUAD (64H)</button>
+                <button class="btn" style="border-style: dashed; margin-top: 15px;" onclick="game.showLeaderboard()">ARCHIVES</button>
+            </div>
+        </div>
+
+        <div id="screen-leaderboard" class="screen">
+            <h2>ARCHIVES</h2>
+            
+            <div style="width: 100%; max-height: 50vh; overflow-y: auto; margin-bottom: 20px;">
+                <div style="text-align: center; margin-bottom: 20px; border: 1px solid var(--matrix-green); padding: 15px;">
+                    <div style="font-size: 12px; color: var(--matrix-dark);">TOP OPERATIVE</div>
+                    <div id="mvp-name" style="font-size: 24px; margin: 5px 0;">UNKNOWN</div>
+                    <div id="mvp-score" style="color: var(--matrix-green); font-size: 14px;">0.0 HOURS</div>
+                </div>
+
+                <h3 style="font-size: 16px; border-bottom: 1px solid var(--matrix-green);">LOGS</h3>
+                <ul id="history-list" class="leaderboard-list">
+                    </ul>
+            </div>
+
+            <button class="btn" onclick="game.showScreen('screen-menu')">BACK</button>
+        </div>
+
+        <div id="screen-setup" class="screen">
+            <h2>INITIALIZE</h2>
+            <div id="setup-inputs" style="width: 100%; margin: 20px 0;">
+                </div>
+            <div style="display: flex; flex-direction: column; width: 100%; gap: 10px;">
+                <button class="btn" onclick="game.startGame()">ENTER MATRIX</button>
+                <button class="btn btn-danger" onclick="game.showScreen('screen-menu')">ABORT</button>
+            </div>
+        </div>
+
+        <div id="screen-game" class="screen">
+            <div class="boss-container">
+                <div class="boss-title">
+                    <span>INTEGRITY</span>
+                    <span id="boss-hp-text">100%</span>
+                </div>
+                <div class="boss-bar">
+                    <div id="boss-fill" class="boss-fill"></div>
+                </div>
+                <div id="boss-target-text" style="text-align: right; font-size: 10px; margin-top: 5px; color: #888;">TARGET: 16H</div>
+            </div>
+
+            <div class="hud">
+                <div>
+                    <span style="font-size: 10px; display:block; opacity:0.7;">MODE</span>
+                    <span id="hud-mode">SOLO</span>
+                </div>
+                <div>
+                    <span style="font-size: 10px; display:block; opacity:0.7;">DATA</span>
+                    <span id="hud-points" style="font-size: 22px; font-weight: bold; color: var(--matrix-green); text-shadow: 0 0 8px var(--matrix-green);">0</span>
+                </div>
+                <div>
+                    <span style="font-size: 10px; display:block; opacity:0.7;">SYNC IN</span>
+                    <span id="reminder-timer" style="color: #fff;">10:00</span>
+                </div>
+            </div>
+
+            <div id="players-container" class="players-grid">
+                </div>
+
+            <div style="width: 100%; text-align: center; border-top: 1px solid var(--matrix-dark); padding-top: 20px; margin-bottom: 20px;">
+                <div style="font-size: 12px; letter-spacing: 2px; color: #888;">TOTAL DISRUPTION</div>
+                <div style="font-size: 40px;" id="total-hours-display">0.0h</div>
+            </div>
+
+            <button class="btn btn-danger" onclick="game.endMatch()">JACK OUT</button>
+        </div>
+
+        <div id="screen-end" class="screen">
+            <h1 id="end-title" style="font-size: 24px;">DISCONNECTED</h1>
+            <div style="margin: 20px 0; text-align: center; width: 100%;">
+                <p style="font-size: 14px;">FOCUS DATA UPLOADED:</p>
+                <h2 id="end-total-score" style="font-size: 50px; margin: 10px 0;">0.0h</h2>
+                
+                <div style="border: 1px solid var(--matrix-green); padding: 15px; margin: 20px auto; max-width: 250px; background: rgba(0,20,0,0.5);">
+                    <div style="font-size: 12px; color: #888;">DATA COLLECTED</div>
+                    <div id="end-matrix-points" style="font-size: 32px; color: var(--matrix-green); font-weight: bold;">0 PTS</div>
+                </div>
+
+                <p id="boss-result" style="color: var(--alert); font-size: 16px; margin-top: 20px; padding: 0 10px;">BOSS STATUS: UNKNOWN</p>
+            </div>
+            
+            <div style="width: 100%; display: flex; flex-direction: column; gap: 10px;">
+                <button class="btn" onclick="location.reload()">RELOAD</button>
+                <button class="btn" onclick="game.showLeaderboard()">ARCHIVES</button>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="modal-checkin" class="modal-overlay">
+        <div class="modal-box">
+            <h2 style="color: var(--matrix-green); border-bottom: 1px solid var(--matrix-green); padding-bottom: 10px; font-size: 20px;">REALITY CHECK</h2>
+            
+            <p style="margin: 10px 0; font-size: 14px; font-style: italic; color: #fff; text-align: center;">
+                "No falles a tu palabra."
+            </p>
+            
+            <div id="modal-player-inputs">
+                </div>
+
+            <button class="btn" style="width: 100%; margin-top: 20px;" onclick="game.confirmCheckIn()">CONFIRM REALITY</button>
+        </div>
+    </div>
+
+    <script>
+        // --- MATRIX RAIN EFFECT ---
+        const canvas = document.getElementById('matrix-canvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const katakana = 'アァカサタナハマヤャラワガザダバパイィキシチニヒミリヰギジヂビピウゥクスツヌフムユュルグズブヅプエェケセテネヘメレヱゲゼデベペオォコソトノホモヨョロヲゴゾドボポヴッン';
+        const latin = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        const nums = '0123456789';
+        const alphabet = katakana + latin + nums;
+
+        const fontSize = 14; // Slightly smaller for mobile
+        const columns = canvas.width/fontSize;
+
+        const rainDrops = [];
+
+        for( let x = 0; x < columns; x++ ) {
+            rainDrops[x] = 1;
+        }
+
+        const draw = () => {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#0F0';
+            ctx.font = fontSize + 'px monospace';
+
+            for(let i = 0; i < rainDrops.length; i++) {
+                const text = alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+                ctx.fillText(text, i*fontSize, rainDrops[i]*fontSize);
+
+                if(rainDrops[i]*fontSize > canvas.height && Math.random() > 0.975){
+                    rainDrops[i] = 0;
+                }
+                rainDrops[i]++;
+            }
+        };
+
+        setInterval(draw, 33);
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        // --- GAME LOGIC ---
+        class FocusGame {
+            constructor() {
+                this.state = {
+                    mode: null,
+                    players: [],
+                    startTime: null,
+                    reminderInterval: null,
+                    reminderTimeLeft: 600, 
+                    isPaused: false,
+                    bossMaxHp: 16, // 16 Hours Boss
+                    matrixPoints: 0 // GLOBAL POINTS COUNTER
+                };
+
+                this.storageKey = 'matrix_focus_data_v2';
+                this.data = this.loadData();
+
+                this.dom = {
+                    screens: document.querySelectorAll('.screen'),
+                    setupInputs: document.getElementById('setup-inputs'),
+                    playersContainer: document.getElementById('players-container'),
+                    hudMode: document.getElementById('hud-mode'),
+                    hudPoints: document.getElementById('hud-points'),
+                    reminderTimer: document.getElementById('reminder-timer'),
+                    totalDisplay: document.getElementById('total-hours-display'),
+                    modal: document.getElementById('modal-checkin'),
+                    modalInputs: document.getElementById('modal-player-inputs'),
+                    endScore: document.getElementById('end-total-score'),
+                    endPoints: document.getElementById('end-matrix-points'),
+                    endTitle: document.getElementById('end-title'),
+                    bossResult: document.getElementById('boss-result'),
+                    mvpName: document.getElementById('mvp-name'),
+                    mvpScore: document.getElementById('mvp-score'),
+                    historyList: document.getElementById('history-list'),
+                    bossFill: document.getElementById('boss-fill'),
+                    bossHpText: document.getElementById('boss-hp-text'),
+                    bossTargetText: document.getElementById('boss-target-text')
+                };
+            }
+
+            loadData() {
+                const stored = localStorage.getItem(this.storageKey);
+                if (stored) return JSON.parse(stored);
+                return { matches: [], playerStats: {} };
+            }
+
+            saveData() {
+                localStorage.setItem(this.storageKey, JSON.stringify(this.data));
+            }
+
+            saveMatchToHistory() {
+                let matchTotal = 0;
+                this.state.players.forEach(p => matchTotal += p.hours);
+                
+                this.state.players.forEach(p => {
+                    if (!this.data.playerStats[p.name]) this.data.playerStats[p.name] = 0;
+                    this.data.playerStats[p.name] += p.hours;
+                });
+
+                const matchRecord = {
+                    date: new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}),
+                    mode: this.state.mode,
+                    totalHours: matchTotal,
+                    matrixPoints: this.state.matrixPoints,
+                    bossDefeated: matchTotal >= this.state.bossMaxHp,
+                    players: this.state.players.map(p => ({name: p.name, hours: p.hours}))
+                };
+                this.data.matches.unshift(matchRecord);
+                this.saveData();
+            }
+
+            showScreen(id) {
+                this.dom.screens.forEach(s => s.classList.remove('active'));
+                document.getElementById(id).classList.add('active');
+                window.scrollTo(0,0);
+            }
+
+            goToSetup(mode) {
+                this.state.mode = mode;
+                this.state.players = [];
+                let count = 1;
+                if (mode === 'duos') count = 2;
+                if (mode === 'squads') count = 4;
+
+                let html = '';
+                for (let i = 0; i < count; i++) {
+                    html += `<div style="margin-bottom: 15px;"><label style="font-size:12px; color:#aaa;">OPERATIVE ${i+1}:</label><input type="text" id="p${i}_name" placeholder="NAME / ALIAS" autocomplete="off"></div>`;
+                }
+                this.dom.setupInputs.innerHTML = html;
+                this.showScreen('screen-setup');
+            }
+
+            showLeaderboard() {
+                let maxHours = -1;
+                let mvpName = "UNKNOWN";
+                for (const [name, hours] of Object.entries(this.data.playerStats)) {
+                    if (hours > maxHours) {
+                        maxHours = hours;
+                        mvpName = name;
+                    }
+                }
+                this.dom.mvpName.innerText = mvpName;
+                this.dom.mvpScore.innerText = (maxHours > -1 ? maxHours.toFixed(1) : "0.0") + " H";
+
+                this.dom.historyList.innerHTML = '';
+                if (this.data.matches.length === 0) {
+                    this.dom.historyList.innerHTML = '<li style="text-align:center; padding: 20px;">NO DATA</li>';
+                } else {
+                    this.data.matches.forEach(match => {
+                        const li = document.createElement('li');
+                        li.className = 'leaderboard-item';
+                        const bossStatus = match.bossDefeated ? '<span style="color:#00FF41">WIN</span>' : '<span style="color:#FF0000">FAIL</span>';
+                        const pts = match.matrixPoints ? match.matrixPoints : 0;
+                        li.innerHTML = `
+                            <div style="flex:1">
+                                <span style="color:white; display:block; font-size:12px;">${match.mode.toUpperCase()}</span> 
+                                <span style="font-size:10px; opacity:0.7;">${match.date}</span>
+                            </div>
+                            <div style="text-align:right;">
+                                <div style="font-size:14px;">${match.totalHours.toFixed(1)}h | <span style="color: var(--matrix-green)">${pts}</span></div>
+                                <div style="font-size:10px;">${bossStatus}</div>
+                            </div>
+                        `;
+                        this.dom.historyList.appendChild(li);
+                    });
+                }
+                this.showScreen('screen-leaderboard');
+            }
+
+            startGame() {
+                const inputs = this.dom.setupInputs.querySelectorAll('input');
+                this.state.players = [];
+                this.state.matrixPoints = 0; 
+                this.dom.hudPoints.innerText = "0";
+
+                inputs.forEach((input, index) => {
+                    const name = input.value.trim() || `NEO_${index + 1}`;
+                    this.state.players.push({ 
+                        id: index, 
+                        name: name, 
+                        hours: 0, 
+                        lastStatus: "INITIALIZING...",
+                        skills: { money: 0, health: 0, order: 0, learning: 0 } 
+                    });
+                });
+
+                this.state.bossMaxHp = this.state.players.length * 16;
+                this.dom.bossTargetText.innerText = `TARGET: ${this.state.bossMaxHp}H TOTAL`;
+
+                this.state.startTime = new Date();
+                this.dom.hudMode.innerText = this.state.mode.toUpperCase();
+                this.renderPlayers();
+                this.updateBossBar();
+                this.showScreen('screen-game');
+                this.startTimer();
+            }
+
+            addSkill(playerId, skillType) {
+                const player = this.state.players.find(p => p.id === playerId);
+                if (player) {
+                    player.skills[skillType]++;
+                    this.state.matrixPoints++;
+                    this.dom.hudPoints.innerText = this.state.matrixPoints;
+                    this.renderPlayers();
+                    // Update modal content if open
+                    if(this.dom.modal.classList.contains('active')) {
+                        const btn = document.getElementById(`modal-skill-${playerId}-${skillType}`);
+                        if(btn) btn.innerText = `${this.getSkillLabel(skillType)} (${player.skills[skillType]})`;
+                    }
+                }
+            }
+            
+            getSkillLabel(type) {
+                const labels = { money: '$$ DINERO', health: '++ SALUD', order: '[] ORDEN', learning: '>> LEARNING' };
+                return labels[type];
+            }
+
+            renderPlayers() {
+                this.dom.playersContainer.innerHTML = '';
+                let totalSquadHours = 0;
+                this.state.players.forEach(player => {
+                    totalSquadHours += parseFloat(player.hours);
+                    const div = document.createElement('div');
+                    div.className = 'player-card';
+                    
+                    div.innerHTML = `
+                        <h3>${player.name}</h3>
+                        <div style="font-size: 12px; color: #008800; margin: 5px 0; font-style:italic;">"${player.lastStatus}"</div>
+                        
+                        <div style="margin: 15px 0;">
+                            <label style="font-size: 10px; opacity: 0.7;">TOTAL HOURS:</label>
+                            <input type="number" step="0.1" min="0" max="24" 
+                                value="${player.hours.toFixed(1)}" 
+                                onchange="game.updateTime(${player.id}, this.value)"
+                                style="font-size: 24px; text-align: center; height: 50px; background: #002200; border: 1px solid #00FF41;">
+                        </div>
+
+                        <div style="margin-bottom: 15px; display: flex; gap: 5px;">
+                            <button class="btn" style="padding: 10px; font-size: 14px; flex:1; margin:0;" onclick="game.addTime(${player.id}, 0.5)">+30M</button>
+                            <button class="btn" style="padding: 10px; font-size: 14px; flex:1; margin:0;" onclick="game.addTime(${player.id}, 1)">+1H</button>
+                        </div>
+
+                        <div class="progress-bar"><div class="progress-fill" style="width: ${Math.min((player.hours / 8) * 100, 100)}%"></div></div>
+                        
+                        <div class="skills-grid">
+                            <div class="skill-item" onclick="game.addSkill(${player.id}, 'money')">
+                                <span class="skill-count">${player.skills.money}</span>
+                                <span class="skill-title">$$ DINERO</span>
+                                <span class="skill-desc">Click para sumar. Venta, servicio.</span>
+                            </div>
+                            <div class="skill-item" onclick="game.addSkill(${player.id}, 'health')">
+                                <span class="skill-count">${player.skills.health}</span>
+                                <span class="skill-title">++ SALUD</span>
+                                <span class="skill-desc">Click para sumar. Agua, descanso.</span>
+                            </div>
+                            <div class="skill-item" onclick="game.addSkill(${player.id}, 'order')">
+                                <span class="skill-count">${player.skills.order}</span>
+                                <span class="skill-title">[] ORDEN</span>
+                                <span class="skill-desc">Click para sumar. Limpieza.</span>
+                            </div>
+                            <div class="skill-item" onclick="game.addSkill(${player.id}, 'learning')">
+                                <span class="skill-count">${player.skills.learning}</span>
+                                <span class="skill-title">>> LEARN</span>
+                                <span class="skill-desc">Click para sumar. Estudio.</span>
+                            </div>
+                        </div>
+                    `;
+                    this.dom.playersContainer.appendChild(div);
+                });
+                this.dom.totalDisplay.innerText = totalSquadHours.toFixed(1) + 'h';
+                this.updateBossBar(totalSquadHours);
+            }
+
+            updateBossBar(totalDamage = 0) {
+                let damagePercent = (totalDamage / this.state.bossMaxHp) * 100;
+                if (damagePercent > 100) damagePercent = 100;
+                let hpPercent = 100 - damagePercent;
+                
+                this.dom.bossFill.style.width = hpPercent + '%';
+                this.dom.bossHpText.innerText = hpPercent.toFixed(1) + '%';
+                
+                if (hpPercent <= 0) {
+                    this.dom.bossHpText.innerText = "DEFEATED";
+                    this.dom.bossFill.style.background = "#00FF41";
+                    this.dom.bossFill.style.boxShadow = "0 0 10px #00FF41";
+                } else {
+                    this.dom.bossFill.style.background = "#FF0000";
+                    this.dom.bossFill.style.boxShadow = "0 0 10px #FF0000";
+                }
+            }
+
+            updateTime(playerId, newValue) {
+                const player = this.state.players.find(p => p.id === playerId);
+                if (player) {
+                    let val = parseFloat(newValue);
+                    if (isNaN(val)) val = 0;
+                    if (val < 0) val = 0;
+                    if (val > 24) val = 24;
+                    player.hours = val;
+                    this.renderPlayers();
+                }
+            }
+
+            addTime(playerId, amount) {
+                const player = this.state.players.find(p => p.id === playerId);
+                if (player) {
+                    let newVal = player.hours + amount;
+                    if (newVal > 24) newVal = 24;
+                    player.hours = newVal;
+                    this.renderPlayers();
+                }
+            }
+
+            startTimer() {
+                this.state.reminderTimeLeft = 600;
+                if (this.state.reminderInterval) clearInterval(this.state.reminderInterval);
+                this.state.reminderInterval = setInterval(() => {
+                    if (this.state.isPaused) return;
+                    this.state.reminderTimeLeft--;
+                    const m = Math.floor(this.state.reminderTimeLeft / 60);
+                    const s = this.state.reminderTimeLeft % 60;
+                    this.dom.reminderTimer.innerText = `${m}:${s < 10 ? '0'+s : s}`;
+                    if (this.state.reminderTimeLeft <= 0) this.triggerCheckIn();
+                }, 1000);
+            }
+
+            triggerCheckIn() {
+                this.state.isPaused = true;
+                this.dom.modal.classList.add('active');
+                let html = '';
+                this.state.players.forEach(p => {
+                    html += `
+                        <div style="margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px dashed #003300;">
+                            <div style="color: var(--matrix-green); font-weight: bold; margin-bottom: 10px; font-size:18px;">${p.name}</div>
+                            
+                            <label style="font-size: 12px; opacity: 0.8; display:block; margin-bottom:5px;">OBJECTIVE:</label>
+                            <input type="text" id="modal-desc-${p.id}" placeholder="Focus..." value="${p.lastStatus !== 'INITIALIZING...' ? p.lastStatus : ''}">
+
+                            <label style="font-size: 12px; opacity: 0.8; margin-top: 15px; display:block; margin-bottom:5px;">UPDATE HOURS:</label>
+                            <div class="time-controls">
+                                <button class="btn" onclick="document.getElementById('modal-input-${p.id}').stepDown()">-</button>
+                                <input type="number" step="0.1" min="0" max="24" id="modal-input-${p.id}" value="${p.hours.toFixed(1)}" style="text-align:center; font-size: 20px; width: 100px;">
+                                <button class="btn" onclick="document.getElementById('modal-input-${p.id}').stepUp()">+</button>
+                            </div>
+
+                            <label style="font-size: 12px; opacity: 0.8; color: var(--alert); display:block; margin: 15px 0 5px 0;">ADD SKILL POINT:</label>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <div class="skill-btn-modal" id="modal-skill-${p.id}-money" onclick="game.addSkill(${p.id}, 'money')">$$ DINERO (${p.skills.money})</div>
+                                <div class="skill-btn-modal" id="modal-skill-${p.id}-health" onclick="game.addSkill(${p.id}, 'health')">++ SALUD (${p.skills.health})</div>
+                                <div class="skill-btn-modal" id="modal-skill-${p.id}-order" onclick="game.addSkill(${p.id}, 'order')">[] ORDEN (${p.skills.order})</div>
+                                <div class="skill-btn-modal" id="modal-skill-${p.id}-learning" onclick="game.addSkill(${p.id}, 'learning')">>> LEARN (${p.skills.learning})</div>
+                            </div>
+                        </div>
+                    `;
+                });
+                this.dom.modalInputs.innerHTML = html;
+            }
+
+            confirmCheckIn() {
+                let anyUpdate = false;
+                this.state.players.forEach(p => {
+                    const inputTime = document.getElementById(`modal-input-${p.id}`);
+                    if (inputTime) {
+                        let val = parseFloat(inputTime.value);
+                        if (isNaN(val)) val = 0;
+                        if (val < 0) val = 0;
+                        if (val > 24) val = 24;
+                        if (p.hours !== val) {
+                             p.hours = val;
+                             anyUpdate = true;
+                        }
+                    }
+                    const inputDesc = document.getElementById(`modal-desc-${p.id}`);
+                    if (inputDesc && inputDesc.value.trim() !== "") {
+                        p.lastStatus = inputDesc.value.trim();
+                        anyUpdate = true;
+                    }
+                });
+                
+                this.renderPlayers();
+                this.dom.modal.classList.remove('active');
+                this.state.isPaused = false;
+                this.startTimer();
+            }
+
+            endMatch() {
+                clearInterval(this.state.reminderInterval);
+                let total = 0;
+                this.state.players.forEach(p => total += p.hours);
+                
+                this.dom.endScore.innerText = total.toFixed(1) + 'h';
+                this.dom.endPoints.innerText = this.state.matrixPoints + ' PTS';
+                
+                if (total >= this.state.bossMaxHp) {
+                    this.dom.endTitle.innerText = "MATRIX DESTROYED";
+                    this.dom.endTitle.style.color = "#00FF41";
+                    this.dom.bossResult.innerText = "BOSS DEFEATED: SYSTEM LIBERATED";
+                    this.dom.bossResult.style.color = "#00FF41";
+                } else {
+                    this.dom.endTitle.innerText = "MISSION FAILED";
+                    this.dom.endTitle.style.color = "#FF0000";
+                    this.dom.bossResult.innerText = `BOSS SURVIVED (${(100 - (total/this.state.bossMaxHp)*100).toFixed(1)}% HP REMAINING)`;
+                }
+
+                this.saveMatchToHistory();
+                this.showScreen('screen-end');
+                window.scrollTo(0,0);
+            }
+        }
+
+        const game = new FocusGame();
+    </script>
+</body>
+</html>
